@@ -1,0 +1,16 @@
+*.exe
+*.log
+*.ini
+bench.txt
+bin/
+obj/
+backup/
+tests/shots/
+*.mkv
+*.mp4
+# Music: our Google key and his sign-in never go into git
+google-key.json
+rclone.conf
+client_secret*.json
+rclone.conf.new
+__pycache__/

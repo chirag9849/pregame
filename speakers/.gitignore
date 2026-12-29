@@ -1,0 +1,25 @@
+# build output
+*.exe
+*.exe.config
+*.dll
+!native/e_sqlcipher.dll
+tests/bin/
+spikes/bin/
+installer/out/
+__pycache__/
+
+# secrets
+.env
+.env.*
+*.keystore
+key.properties
+local.properties
+google-services.json
+settings.local.json
+inside/
+
+# Music: our Google key and his sign-in never go into git
+google-key.json
+rclone.conf
+client_secret*.json
+rclone.conf.new
