@@ -55,7 +55,7 @@ GENERIC = [(r"(?<![A-Za-z])[A-Za-z]:\\(?:Users|home)\\[\w.-]+", "a user profile 
 PHONE = (r"(?<![\w.])(?:\+?91[ -]?)?[6-9]\d{9}(?!\w)", "a phone number")     # text files only: binaries are full of digits
 TEXT = {".ps1", ".cmd", ".txt", ".json", ".frag", ".vert", ".glsl", ".config"}
 # what an exe is built from; the lights share the font and the colours of the speakers
-SOURCES = ("*.cs", "music/*.cs", "native/*", "shaders/*.frag", "fonts/*", "logo.*", "build.bat", "app.manifest", "speakers/Brand.cs", "speakers/fonts/*",
+SOURCES = ("*.cs", "music/*.cs", "native/*", "shaders/*.frag", "fonts/*", "logo*.*", "build.bat", "app.manifest", "speakers/Brand.cs", "speakers/fonts/*",
            "apo/Inside.ps1", "apo/RaveEq.dll")
 # Licence notices of others, word for word: they name their authors, with addresses. Any other text of the same name is checked as ours.
 NOTICES = {"e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc",      # onnxruntime 1.22.1

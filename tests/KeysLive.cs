@@ -1,6 +1,6 @@
 // The lights' own key handling against the real speakers window. The lights' window is made but never shown, so nothing opens on a screen.
 // Start speakers\RaveSpeakers.exe first, with one speaker ticked and turned down: P plays, N and E make test sounds.
-// Build: csc /unsafe /platform:x64 /main:RaveScreen.KeysLive /out:<folder>\KeysLive.exe *.cs tests\KeysLive.cs speakers\Brand.cs      Run: KeysLive.exe     Returns the number of failures.
+// Build: csc /unsafe /platform:x64 /main:RaveScreen.KeysLive /resource:logo-lights.ico /out:<folder>\KeysLive.exe *.cs tests\KeysLive.cs speakers\Brand.cs      Run: KeysLive.exe     Returns the number of failures.
 using System;
 using System.Diagnostics;
 using System.Reflection;

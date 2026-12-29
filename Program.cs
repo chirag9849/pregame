@@ -21,6 +21,7 @@ static class Win {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int EnumDisplayDevicesW(string dev, int i, byte[] dd, int flags);
   [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f);
   [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);
 }
 
 public sealed class MainForm : Form {
@@ -32,16 +33,18 @@ public sealed class MainForm : Form {
   readonly Spectrum spec = new Spectrum(); volatile Theme theme; volatile bool viewKey; readonly LookMix mix = new LookMix(); List<Theme> looks = Theme.All(ThemeRoot);
   Thread render; volatile bool running = true, dropKey, fogKey, clearFog, blackout, full, placing; volatile int hz = 60;
   bool dirty, cursorHidden, menuOpen; int lastMove, replaceIn; string heard = ""; IntPtr hwnd; Point lastPos; Screen windowScreen; Rectangle windowRect;
-  readonly bool noTaskbar = Array.IndexOf(Environment.GetCommandLineArgs(), "--no-taskbar") >= 0;   // the speakers window started us (Taskbar.cs)
+  bool moved; string placedOn; Rectangle placed;   // where Place put the window: Windows may move it (Win+Shift+arrows)
 
   public MainForm(Settings s, double benchSeconds, string wavFile) {
+    Win.SetCurrentProcessExplicitAppUserModelID("Pregame.Lights");   // our own taskbar button: not grouped with, or named after, Pregame Send
     set = s; bench = benchSeconds; wav = wavFile; foreach (Theme t in Theme.All(ThemeRoot)) if (t.Key == set.Theme) theme = t;
-    Text = RaveSpeakers.Ui.App; try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { } BackColor = Color.Black; AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.Manual;
+    Text = RaveSpeakers.Ui.App + " Lights"; using (Stream logo = GetType().Assembly.GetManifestResourceStream("logo-lights.ico")) Icon = new Icon(logo); BackColor = Color.Black; AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.Manual;
     SetStyle(ControlStyles.Opaque | ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
     MinimumSize = new Size(320, 200);
     Place(true, Pick(set.Screen));
   }
-  protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ClassStyle |= 0x20; return c; } } // CS_OWNDC
+  // CS_OWNDC; WS_SYSMENU and WS_MINIMIZEBOX, which a borderless window lacks: the taskbar button then minimises it
+  protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ClassStyle |= 0x20; c.Style |= 0x000A0000; return c; } }
   protected override void OnPaint(PaintEventArgs e) { }
 
   // ---- screens -------------------------------------------------------------------------------------------------
@@ -78,10 +81,18 @@ public sealed class MainForm : Form {
       if (windowScreen != null && windowScreen.DeviceName == s.DeviceName) b = windowRect;
       else { Rectangle w = s.WorkingArea; b = new Rectangle(w.X + w.Width / 5, w.Y + w.Height / 5, w.Width * 3 / 5, w.Height * 3 / 5); }
     }
-    full = fullscreen; TopMost = fullscreen && !s.Primary;
+    full = fullscreen; placedOn = s.DeviceName; placed = b;   // never TopMost: a program he switches to shows in front
     if (IsHandleCreated) Win.SetWindowPos(Handle, IntPtr.Zero, b.X, b.Y, b.Width, b.Height, 0x34); else Bounds = b; // no z-order, no activate, frame changed
     placing = false; lastMove = Environment.TickCount; ReadRefresh();
-    if (noTaskbar && IsHandleCreated) Taskbar.Remove(Handle);   // a change of border may bring the button back
+  }
+  // Windows moved or resized the window: full screen fills the screen it is on now. A new screen is then the chosen one.
+  void Moved() {
+    if (WindowState != FormWindowState.Normal) return;
+    if (!full) { ReadRefresh(); return; }
+    if (Bounds == placed) return;
+    Screen s = Screen.FromControl(this);
+    if (s.DeviceName != placedOn) { set.Screen = IndexOf(s); set.Monitor = Monitor(s); dirty = true; }
+    Place(true, s);
   }
   void ReadRefresh() {
     byte[] dm = new byte[220]; dm[68] = 220; int v = 0; // DEVMODEW: size at 68, refresh rate at 184
@@ -122,7 +133,8 @@ public sealed class MainForm : Form {
     if (dirty) { dirty = false; set.Save(); }
     if (engine.Net.Note != beatNote) { beatNote = engine.Net.Note; Log.Write(beatNote); }
     if (!beatTimed && engine.Net.Cost > 0) { beatTimed = true; Log.Write("beat model: first reading took " + (1000 * engine.Net.Cost).ToString("0") + " ms"); }
-    if (replaceIn > 0 && --replaceIn == 0) { if (full) Place(true, Pick(set.Screen)); else ReadRefresh(); }
+    if (replaceIn > 0 && WindowState != FormWindowState.Minimized && --replaceIn == 0) { if (full) Place(true, Pick(set.Screen)); else ReadRefresh(); }
+    if (moved && replaceIn == 0) { moved = false; Moved(); }   // not while displays change: that is not his choice of screen
     string news = other.Changed(); if (news != null) Log.Write("other computer: " + news);
     SyncDelay(); stats.Device = other.Using ? "the other computer" : audio.CurrentName ?? ""; stats.Error = wav != null || bench > 0 || other.Using ? "" : audio.LastError ?? "";
     if (full && !cursorHidden && unchecked(Environment.TickCount - lastMove) > 2000 && !menuOpen && !overlay.Visible && !picker.Open) {
@@ -133,8 +145,10 @@ public sealed class MainForm : Form {
     if (m.Msg == 0x20 && cursorHidden && full && ((int)m.LParam.ToInt64() & 0xFFFF) == 1) { Win.SetCursor(IntPtr.Zero); m.Result = (IntPtr)1; return; } // WM_SETCURSOR
     if (m.Msg == 0x02E0) { m.Result = IntPtr.Zero; return; } // WM_DPICHANGED: we always work in physical pixels
     if (m.Msg == SpeakerKeys.MicOrder) { if (SpeakerKeys.MicFlips(m.WParam, set.Mic)) ToggleMic(); return; }
+    // a tap on Alt alone would now open the system menu and take the next key of the show
+    if (m.Msg == 0x112 && full && ((int)m.WParam.ToInt64() & 0xFFF0) == 0xF100 && m.LParam == IntPtr.Zero) return; // WM_SYSCOMMAND, SC_KEYMENU
     base.WndProc(ref m);
-    if (noTaskbar && m.Msg == Taskbar.ButtonMade) Taskbar.Remove(Handle);   // first shown, or Explorer started again
+    if (m.Msg == 0x47 && IsHandleCreated && !placing) moved = true; // WM_WINDOWPOSCHANGED: acted on in Tick, once settled
     if (m.Msg == 0x7E && IsHandleCreated && !placing) replaceIn = 5; // display plugged or unplugged: act once Windows has settled
   }
   protected override void OnResizeEnd(EventArgs e) { base.OnResizeEnd(e); ReadRefresh(); }

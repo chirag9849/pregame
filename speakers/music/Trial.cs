@@ -1,7 +1,8 @@
-// The small test on the real laptop, before Music brings all songs: 6 songs written into rekordbox's library, as Sync does it. The songs
+// Songs written into the laptop's rekordbox library as Sync does it, without the app: 6 as a test, or all of them. The songs
 // lie on the laptop already, below the folder given to the program: their rows point there, and no song file is written, moved or deleted.
 // The kit beside the program, made by LibraryTest kit: test.songs, songs.txt (size, MD5, place of each song), carried\.
-// csc /target:winexe /out:"Pregame test.exe" Library.cs Music.cs Trial.cs      (e_sqlcipher.dll beside it)
+// All songs: the app's own library.songs as test.songs. What was done is noted under the program's name, so each kit has its own.
+// csc /target:winexe /out:"Pregame test.exe" (or "Pregame songs.exe") Library.cs Music.cs Trial.cs      (e_sqlcipher.dll beside it)
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -35,8 +36,9 @@ namespace RaveSpeakers
             string library, share;
             Library.Find(data, out library, out share);
             bool first;
+            string name = Path.GetFileNameWithoutExtension(Application.ExecutablePath);
             using (new Mutex(true, "Pregame test", out first))
-                if (first) Application.Run(new Trial(AppDomain.CurrentDomain.BaseDirectory, Path.Combine(data, "Pioneer"), library, share, args.FirstOrDefault(), Path.Combine(data, "Pregame test")));
+                if (first) Application.Run(new Trial(AppDomain.CurrentDomain.BaseDirectory, Path.Combine(data, "Pioneer"), library, share, args.FirstOrDefault(), Path.Combine(data, name)));
                 else MessageBox.Show("Pregame test is open already.");
         }
 
@@ -88,13 +90,13 @@ namespace RaveSpeakers
         void First()
         {
             Clear();
-            Wide("Pregame test: 6 songs into this laptop's rekordbox", 22);
+            Wide(File.ReadLines(Path.Combine(kit, "songs.txt")).Count() + " songs into this laptop's rekordbox", 22);
             Wide("First look in rekordbox: Preferences > CLOUD > LIBRARY SYNC. Cloud Library Sync must be off. Then close rekordbox.", 14);
             Wide("The button below\n" +
                 "1.  copies this laptop's whole Pioneer folder (library, analysis, settings) to " + state + " and checks the copy\n" +
-                "2.  writes the 6 songs into the library, in a new playlist \"Pregame test\", and checks them\n\n" +
+                "2.  writes the songs into the library, in their playlists, and checks them\n\n" +
                 "The songs play from where they are, in " + songs + ". No song file is copied, moved or deleted.\n" +
-                "Your own songs, playlists and hot cues stay as they are. A test song that you have in another folder too is in rekordbox twice until you take the test songs out.\n" +
+                "Your own songs, playlists and hot cues stay as they are. A song that you have in another folder too is in rekordbox twice until you take these songs out.\n" +
                 "If anything goes wrong, the library is put back by itself.");
             Wide(start); Wide(status);
         }
@@ -103,12 +105,12 @@ namespace RaveSpeakers
         {
             Clear();
             Wide("Now look in rekordbox", 22); Wide(status);
-            Wide("1.  Open rekordbox.\n2.  Click the playlist \"Pregame test\".\n3.  Load each song and compare it with this list. Tick what is right, then take a picture of this page.");
+            Wide("1.  Open rekordbox.\n2.  Click the new playlists.\n3.  Load the songs in this list and compare. Tick what is right, then take a picture of this page.");
             FlowLayoutPanel ticks = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown };
             foreach (string q in new[] { "All hot cues are there, on the pads and at the times in the list", "Hot cues have the colour they have on the PC",
                 "The beat grid sits on the beats", "The key is shown", "The waveform is there at once, no analysis starts", "Still the same after closing and opening rekordbox" })
                 ticks.Controls.Add(new CheckBox { Text = q, AutoSize = true });
-            page.Controls.Add(Words(string.Join("\n", Library.CueList(Path.Combine(kit, "test.songs")).Select(s => s.Key + "\n     " + s.Value)), 12));
+            page.Controls.Add(Words(string.Join("\n", Library.CueList(Path.Combine(kit, "test.songs")).OrderByDescending(s => s.Value.Length).Take(12).Select(s => s.Key + "\n     " + s.Value)), 12));
             page.Controls.Add(ticks);
             Wide(remove);
         }
@@ -157,23 +159,26 @@ namespace RaveSpeakers
             return !stop;
         }
 
-        IEnumerable<string> Copies(string ending = "")
-        {
-            return Directory.GetDirectories(state, "Pioneer folder *").Where(d => d.EndsWith(".unfinished") == (ending != ""));
-        }
+        string[] Copies() { return Directory.GetDirectories(state, "Pioneer folder *"); }
 
         // Each file is read back and compared. A library or analysis folder that he moved out of the Pioneer folder comes along; of the
         // library's folder only its own files, as anything may lie below it.
         void CopyPioneer()
         {
             Directory.CreateDirectory(state);
-            foreach (string half in Copies(".unfinished")) DeleteCopy(half);
-            string done = Path.Combine(state, "Pioneer folder " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")), to = done + ".unfinished";
+            // Its name is shorter than the final one: rekordbox's web cache has paths that are near Windows' limit already.
+            string done = Path.Combine(state, "Pioneer folder " + DateTime.Now.ToString("yyyy-MM-dd HH.mm.ss.fff")), to = Path.Combine(state, "unfinished");
+            if (Directory.Exists(to)) DeleteCopy(to);
             Dictionary<string, string> files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);      // to, by from
             Action<string, string, SearchOption> add = (dir, name, how) =>
             {
                 if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir, "*", how))
-                    if (!files.ContainsKey(f)) files[f] = Path.Combine(to, name) + f.Substring(dir.TrimEnd('\\').Length);
+                    if (!files.ContainsKey(f))
+                    {
+                        string below = name + f.Substring(dir.TrimEnd('\\').Length);
+                        Path.GetFullPath(Path.Combine(done, below));      // throws when it is too long: now, not after thousands of files
+                        files[f] = Path.Combine(to, below);
+                    }
             };
             add(pioneer, "Pioneer", SearchOption.AllDirectories);
             add(share, "share", SearchOption.AllDirectories);
@@ -236,7 +241,7 @@ namespace RaveSpeakers
                 File.Delete(Said);
                 return r.Stop;
             }
-            return "Done: " + r.Added + " of 6 songs are new in the library, and checked." +
+            return "Done: " + r.Added + " of " + list.Length + " songs are new in the library, and checked." +
                 (r.Matched.Count == 0 ? "" : "\nOn this laptop already (what they had of their own, hot cues or a beat grid, stays): " +
                     string.Join(", ", r.Matched.Select(Path.GetFileNameWithoutExtension)) + ".") +
                 (r.Skipped.Count == 0 ? "" : "\nNot brought: " + string.Join("; ", r.Skipped) + ".");

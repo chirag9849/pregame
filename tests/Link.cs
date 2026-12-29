@@ -1,6 +1,6 @@
 // The link with RaveSpeakers, tried with its real writer and made-up sound: sample number n has the value n. No sound card is opened.
 // Build (from the repository root):
-//   csc /optimize /platform:x64 /unsafe /main:RaveScreen.LinkTest /out:<folder>\Link.exe /r:System.Security.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll
+//   csc /optimize /platform:x64 /unsafe /main:RaveScreen.LinkTest /resource:logo-lights.ico /out:<folder>\Link.exe /r:System.Security.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll
 //       tests\Link.cs *.cs speakers\RaveLink.cs speakers\Brand.cs
 // Run: Link.exe     Close RaveSpeakers and RaveScreen first. Returns the number of failures.
 using System;

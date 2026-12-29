@@ -42,7 +42,7 @@ It takes the Visual C++ runtime files from the building PC and writes `Pregame-S
 2. Open Pregame. Under **Add a speaker**, press each speaker you want.
 3. Make the room quiet, take earphones off, and press **Sync speakers**. The microphone measures how late each speaker is.
 4. Switch **Speakers** on and start your music.
-5. Switch **Lights** on. In the lights, press **1**, **2** or **3** to pick the screen, and **F** for full screen. Press **H** to see every key.
+5. Switch **Lights** on. In the lights, press **1**, **2** or **3** to pick the screen, and **F** for full screen. Press **H** to see every key. The show is a normal window with its own taskbar button: Alt+Tab, minimise and Win+Shift+arrow keys work.
 
 The lights flash. Do not use them near anyone who is sensitive to flashing light. **Left** and **Right** limit the flashes a second, down to off.
 

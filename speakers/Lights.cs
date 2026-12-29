@@ -106,7 +106,7 @@ namespace RaveSpeakers
         // The job of the short-lived "RaveSpeakers.exe --lights": the lights must not be a child of the speakers program.
         public static void Launch()
         {
-            ProcessStartInfo start = new ProcessStartInfo(Exe, "--no-taskbar");      // this window has the button
+            ProcessStartInfo start = new ProcessStartInfo(Exe);
             start.WorkingDirectory = Path.GetDirectoryName(Exe);
             using (Process.Start(start)) { }
         }

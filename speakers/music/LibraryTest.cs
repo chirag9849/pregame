@@ -6,6 +6,9 @@
 //   LibraryTest setup|export|import <songs>   seconds and memory for that many songs, one step per process
 //   LibraryTest change <ms>      moves the grid and cues of one song on that pretend PC; back again with -<ms>, as the analysis is shared
 //   LibraryTest kit              builds the kit for the real laptop in Root\kit
+//   LibraryTest full <kit> <6-song kit> <songs>   both kits, one after the other, into a pretend emptied laptop
+//   LibraryTest made <laptop's library> <its analysis folder> <songs> <state>   that library with the songs in it, in Root\made
+//   LibraryTest rounds <songs>   that, four times over, on a pretend laptop
 //   LibraryTest picture          the trial program's window, as pictures, on a pretend laptop
 using System;
 using System.Collections.Generic;
@@ -26,6 +29,7 @@ static class LibraryTest
 {
     const string Root = @"C:\temp\pregame-tests\music\library-test", Old = @"C:\temp\pregame-tests\music\rekordbox";
     const string Music = @"E:\example\Spotify Downloaded Songs", Share = Root + @"\pc-share", Reading = Root + @"\reading";     // a copy of the PC's analysis
+    const string PcNow = @"C:\temp\pregame-tests\music\full-kit\work\pcnow";       // a copy of the PC's library, made with rekordbox closed
     static int failures;
 
     static void Check(bool ok, string text)
@@ -276,6 +280,9 @@ static class LibraryTest
         foreach (var s in new[] { new { Id = "77", Path = twin }, new { Id = "78", Path = music + @"\own\party.mp3" } })
             Sql(laptop, "insert into djmdContent (ID,UUID,FolderPath,FileNameL,FileSize,Title,created_at,updated_at) values (?,?,?,?,?,'own','x','x')",
                 s.Id, "own-" + s.Id, s.Path.Replace('\\', '/'), Path.GetFileName(s.Path), new FileInfo(s.Path).Length);
+        Directory.CreateDirectory(music + @"\own\swapped"); string swapped = music + @"\own\swapped\" + Path.GetFileName(songs[2].File);       // the library still has the size of the file before
+        File.WriteAllText(swapped, "another");
+        Sql(laptop, "insert into djmdContent (ID,UUID,FolderPath,FileNameL,FileSize,Title,created_at,updated_at) values ('79','own-79',?,?,?,'own','x','x')", swapped.Replace('\\', '/'), Path.GetFileName(swapped), new FileInfo(songs[2].File).Length);
         Sql(laptop, "insert into djmdCue (ID,ContentID,ContentUUID,Kind,InMsec,created_at,updated_at) values ('5','78','own-78',1,500,'x','x')");
         Sql(laptop, "insert into djmdPlaylist (ID,Seq,Name,Attribute,ParentID,UUID,created_at,updated_at) values ('255',1,'Set 1',0,'root','p','x','x')");
         Sql(laptop, "insert into djmdSongPlaylist (ID,PlaylistID,ContentID,TrackNo,UUID,created_at,updated_at) values ('e','255','78',1,'e','x','x')");
@@ -284,7 +291,7 @@ static class LibraryTest
         Check(r.Stop == null && r.Added == 5 && r.Matched.Single() == songs[3].To && r.CuesTaken == 1,
             "own library: " + r.Added + " new, " + r.Matched.Count + " already there, which gets its cues " + r.Stop);
         Check(Library.Export(pc, Share, songs, bundle, Reading, null).Skipped.Single().Contains("not there"), "export: a song without a file is told, not taken");
-        Check((long)Ask(laptop, "select count(*) from djmdContent") == 7 && Dump(laptop, "select * from djmdCue where ContentID='77' and ContentUUID='own-77'").Count
+        Check((long)Ask(laptop, "select count(*) from djmdContent") == 8 && Dump(laptop, "select * from djmdCue where ContentID='77' and ContentUUID='own-77'").Count
             == Dump(pc, cues, pick[3]).Count && ((string)Ask(laptop, "select Cues from contentCue where ID='own-77'")).Contains("\"ContentID\":\"77\"")
             && !((string)Ask(laptop, "select Cues from contentCue where ID='own-77'")).Contains(pick[3]), "own library: not doubled, and it gets the PC's cues");
         Check((long)Ask(laptop, "select count(*) from djmdPlaylist where Name='Set 1'") == 1 && string.Join(",", Dump(laptop,
@@ -311,7 +318,7 @@ static class LibraryTest
             File.Move(file, file + ".x");
             r = lib.Import(bundle, Share, roots, null, null);
             bool rest = r.Stop == null && r.Written && r.Added == 4 && r.Skipped.Single() == late.To + ": the song has not arrived yet"
-                && (long)Ask(laptop, "select count(*) from djmdContent") == 6;
+                && (long)Ask(laptop, "select count(*) from djmdContent") == 7;
             LibraryResult undo = lib.Undo();
             File.Move(file + ".x", file);
             Check(rest && undo.Stop == null && undo.Removed == 4 && Whole(laptop) == rows0, (late == songs[0] ? "first" : "last")
@@ -963,6 +970,96 @@ static class LibraryTest
         return places;
     }
 
+    // As on the real laptop: the 6 songs first, as they hold his two laptop-only cues, then all songs. The songs are only read.
+    static void Full(string all, string six, string songsAt)
+    {
+        string laptop = Laptop();
+        foreach (string kit in new[] { six, all })
+            using (Trial t = new Trial(kit, laptop + @"\none", laptop, laptop + @"\share", songsAt, laptop + @"\state " + Path.GetFileName(kit)) { WindowState = FormWindowState.Normal,
+                StartPosition = FormStartPosition.Manual, ShowInTaskbar = false, FormBorderStyle = FormBorderStyle.None, Location = new Point(-5000, 0) })
+            {
+                t.Show(); t.Size = new Size(1920, 1040); Application.DoEvents();
+                Button b = t.Controls[0].Controls.OfType<Button>().Single(x => x.Text == "Start the test");
+                b.PerformClick();
+                while (!b.Enabled) { Application.DoEvents(); Thread.Sleep(50); }
+                Application.DoEvents();
+                string said = string.Join("\n", t.Controls[0].Controls.OfType<System.Windows.Forms.Label>().Select(c => c.Text).Where(x => x.StartsWith("Done:") || x.Contains("Nothing was changed")));
+                using (Bitmap p = new Bitmap(t.Width, t.Height)) { t.DrawToBitmap(p, new Rectangle(Point.Empty, p.Size)); p.Save(Path.Combine(Root, "full-" + Path.GetFileName(kit) + ".png")); }
+                Check(said.StartsWith("Done:") && !said.Contains("Not brought"), said);
+            }
+        int songs = File.ReadLines(all + @"\songs.txt").Count();
+        Check((long)Ask(laptop, "select count(*) from djmdContent") == songs, songs + " songs in the library, none twice");
+        Check((long)Ask(laptop, "select count(*) from djmdContent c where exists (select 1 from contentFile f where f.ContentID=c.ID and f.Path like '%.DAT')") == songs, "each with its analysis");
+        Check((long)Ask(laptop, "select count(*) from djmdContent where BPM>0") == Library.Lines(all + @"\test.songs").Skip(1).Count(l => !l.Contains("\"BPM\":0,")), "each with a tempo that has one on the PC");
+        Dictionary<string, string> mine = Library.CueList(six + @"\test.songs").Where(x => x.Value != "").GroupBy(x => x.Key).ToDictionary(g => g.Key, g => g.First().Value);
+        int cued = 0, wrong = 0;
+        using (Db db = new Db(laptop + @"\master.db"))
+        {
+            foreach (var g in Library.CueList(all + @"\test.songs").GroupBy(x => x.Key))      // by title: songs that share one are counted together
+            {
+                long want = g.Sum(x => x.Value == "" ? 0 : x.Value.Split(',').Length),
+                    here = (long)db.Value("select count(*) from djmdCue q join djmdContent c on c.ID=q.ContentID where c.Title=?", g.Key);
+                cued += want > 0 ? 1 : 0;
+                if (here != want && !mine.ContainsKey(g.Key)) { wrong++; Console.WriteLine("      " + g.Key + ": " + here + " cues, not " + want); }
+            }
+            foreach (var m in mine) Check((long)db.Value("select count(*) from djmdCue q join djmdContent c on c.ID=q.ContentID where c.Title=?", m.Key) >= m.Value.Split(',').Length, m.Key + ": cues of the 6-song kit are still there: " + m.Value);
+            foreach (var l in db.Rows("select p.Name N, count(*) C from djmdSongPlaylist s join djmdPlaylist p on p.ID=s.PlaylistID group by p.ID")) Console.WriteLine("      playlist " + l["N"] + ": " + l["C"]);
+        }
+        Check(wrong == 0 && cued > 0, "hot cues as on the PC, " + cued + " titles have some");
+    }
+
+    // The laptop's library made here, as plain files for it: no program of ours runs there, and nothing is analysed again.
+    // from: its master.db and masterPlaylists6.xml. share: its analysis folder, as named there. list: songs-pc-names.txt. state: what
+    // earlier rounds brought, so that the next one takes only what is new. The laptop's songs must be found here under its own paths:
+    // subst, with files of the right size. Out: Root\made, with only the analysis files that are new there.
+    static LibraryResult Made(string from, string share, string list, string state)
+    {
+        string dir = Fresh("made"), bundle = Root + @"\made.songs", carried = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData) + @"\Pioneer\rekordbox\share";
+        foreach (string f in new[] { "master.db", "masterPlaylists6.xml" }) File.Copy(Path.Combine(from, f), Path.Combine(dir, f));
+        List<LibrarySong> songs = File.ReadAllLines(list).Select(l => l.Split('\t')[2])
+            .Select(p => new LibrarySong { File = Path.Combine(Music, p.Replace('/', '\\')), To = p, Playlist = p.Split('/')[0] }).ToList();
+        LibraryResult r = Library.Export(PcNow, carried, songs, bundle, Reading, null);
+        foreach (string s in r.Skipped.Where(s => !s.EndsWith("in no linked folder"))) Console.WriteLine("      on the PC: " + s);      // the others are not in the list
+        Check(r.Stop == null && r.Added == songs.Count, r.Added + " of " + songs.Count + " songs read from the PC " + r.Stop);
+        Library laptop = new Library(dir, dir + @"\share", Path.Combine(Root, state));
+        Dictionary<string, string> roots = songs.Select(s => s.Playlist).Distinct().ToDictionary(d => d, d => @"D:\example\Spotify Downloaded Songs\" + d);
+        Dictionary<string, bool> answers = new Dictionary<string, bool>();
+        r = laptop.Import(bundle, carried, roots, answers, null);
+        Console.WriteLine("      new " + r.Added + ", there already " + r.Matched.Count + ", differ " + r.Questions.Count);
+        if (r.Stop == null && r.Questions.Count > 0)
+        {
+            foreach (CueQuestion q in r.Questions)      // his word: as on the PC today. Only hot cues that the PC lacks stay the laptop's.
+            {
+                answers[q.Id] = q.LaptopCues <= q.PcCues;
+                if (q.LaptopCues > 0) Console.WriteLine("      cues on both, " + (answers[q.Id] ? "the PC's taken: " : "the laptop's stay: ") + q.Song + ", laptop " + q.LaptopCues + ", PC " + q.PcCues);
+            }
+            r = laptop.Import(bundle, carried, roots, answers, null);
+        }
+        Check(r.Stop == null && r.Questions.Count == 0, "written and read back " + r.Stop);
+        foreach (string s in r.Skipped) Console.WriteLine("      not brought: " + s);
+        Sql(dir, "update contentFile set rb_local_path=replace(rb_local_path, ?, ?)", dir + @"\share", share);
+        Check((long)Ask(dir, "select count(*) from contentFile where rb_local_path like ?", "%library-test%") == 0, "no path of this PC in it");
+        string[] files = Directory.Exists(dir + @"\share") ? Directory.GetFiles(dir + @"\share", "*", SearchOption.AllDirectories) : new string[0];
+        Console.WriteLine("      analysis files to send: " + files.Length + ", " + files.Sum(f => new FileInfo(f).Length) / 1000000 + " MB");
+        return r;
+    }
+    // Each round starts from what the last one made, as on the laptop: 55 songs, the same again, 5 more, and all 60 as if it had them by itself.
+    static void Rounds(string list)
+    {
+        string laptop = Laptop(), some = Root + @"\some.txt", share = @"C:\Users\someone\share";
+        List<string> lines = File.ReadAllLines(list).Where((l, i) => i % 23 == 0).Take(60).ToList();
+        foreach (string state in new[] { "rounds", "rounds alone" }) Fresh(state);
+        foreach (var round in new[] { new { Take = 55, State = "rounds", New = 55 }, new { Take = 55, State = "rounds", New = 0 },
+            new { Take = 60, State = "rounds", New = 5 }, new { Take = 60, State = "rounds alone", New = 0 } })
+        {
+            File.WriteAllLines(some, lines.Take(round.Take));
+            Stopwatch time = Stopwatch.StartNew();
+            LibraryResult r = Made(laptop, share, some, round.State);
+            Check(r.Added == round.New && r.Matched.Count == round.Take - round.New && r.Skipped.Count == 0
+                && (long)Ask(Root + @"\made", "select count(*) from djmdContent") == round.Take, round.Take + " songs, " + round.New + " of them new, " + time.Elapsed.TotalSeconds.ToString("0.0") + " s");
+            foreach (string f in new[] { "master.db", "masterPlaylists6.xml" }) File.Copy(Root + @"\made\" + f, laptop + "\\" + f, true);
+        }
+    }
     // Every file of a folder: name, both times, content.
     static string Files(string dir)
     {
@@ -977,8 +1074,9 @@ static class LibraryTest
         string[] places = Arrive(kit, songs);
         string twin = places[0], arrived = Files(songs);
         const string Start = "Start the test", Out = "Take the songs out again", Gone = "The test songs are out of rekordbox. The song files are where they were.";
-        string pioneer = Path.Combine(Root, "pioneer");
+        string pioneer = Path.Combine(Root, "pioneer"), longest = new string('w', 259 - (state + @"\Pioneer folder 2026-12-01 00.00.00.000\Pioneer\").Length);
         Fresh("pioneer"); File.WriteAllText(pioneer + @"\a.xml", "x"); File.SetAttributes(pioneer + @"\a.xml", FileAttributes.ReadOnly);
+        File.WriteAllText(pioneer + "\\" + longest, "x");
         Func<string, string, Trial> open = (from, library) =>
         {
             Trial w = new Trial(from, pioneer, library, laptop + @"\share", songs, state) { WindowState = FormWindowState.Normal, StartPosition = FormStartPosition.Manual,
@@ -1048,7 +1146,7 @@ static class LibraryTest
             (laptop + @"\own\" + Path.GetFileName(twin)).Replace('\\', '/'), Path.GetFileName(twin), new FileInfo(twin).Length);
         Sql(laptop, "insert into djmdCue (ID,ContentID,ContentUUID,Kind,InMsec,created_at,updated_at) values ('5','77','own-77',1,500,'x','x')");
         string before = Whole(laptop), master = Path.Combine(laptop, "master.db");
-        string half = state + @"\Pioneer folder 2026-12-01 00.00.00.000.unfinished";
+        string half = state + @"\unfinished";
         Directory.CreateDirectory(half); File.WriteAllText(half + @"\a.xml", "x"); File.SetAttributes(half + @"\a.xml", FileAttributes.ReadOnly);
         using (Trial t = open(kit, laptop))
         {
@@ -1065,7 +1163,7 @@ static class LibraryTest
             string told = text(t);
             Check(!told.Contains("On this laptop already") && CuesAt(laptop, "77") == "1:500", "a test song he has in another folder too: his stays as it is, and the test song is new");
             string copy = Regex.Match(told, @"Pioneer folder is in (.*\d)\.").Groups[1].Value;
-            Check(File.Exists(copy + @"\Pioneer\a.xml") && new FileInfo(copy + @"\library\master.db").Length > 1000000 && !copy.Contains("unfinished"), "the Pioneer folder is copied, with a library outside it, and its place told");
+            Check(File.Exists(copy + @"\Pioneer\a.xml") && File.Exists(copy + @"\Pioneer\" + longest) && new FileInfo(copy + @"\library\master.db").Length > 1000000 && !copy.Contains("unfinished"), "the Pioneer folder is copied, with a library outside it, and its place told");
             Check((long)Ask(laptop, "select count(*) from djmdContent") == 7 && (long)Ask(laptop, "select count(*) from djmdSongPlaylist s join djmdPlaylist p on p.ID=s.PlaylistID where p.Name='Pregame test'") == 6,
                 "the trial's button puts the songs into the pretend laptop");
             using (Db db = new Db(laptop + @"\master.db"))
@@ -1125,6 +1223,9 @@ static class LibraryTest
             else if (args.Length == 1 && args[0] == "lists") Lists();
             else if (args.Length == 1 && args[0] == "grids") Grids();
             else if (args.Length == 1 && args[0] == "safety") Safety();
+            else if (args.Length == 2 && args[0] == "rounds") Rounds(args[1]);
+            else if (args.Length == 5) Made(args[1], args[2], args[3], args[4]);
+            else if (args.Length == 4) Full(args[1], args[2], args[3]);
             else if (args.Length == 2) Measure(args[0], int.Parse(args[1]));
             else if (args.Length == 1 && args[0] == "kit") Kit();
             else if (args.Length == 1) Picture();

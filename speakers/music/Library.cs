@@ -591,7 +591,7 @@ namespace RaveSpeakers
                     if (hit == null) byPath.TryGetValue(s.Path, out hit);
                     // Not the entry of another song of the PC: he may have one file in two folders, and both come.
                     if (hit == null) hit = byName[name + size].Concat(byName[c.Content["FileNameL"] + size])
-                        .Where(e => !theirIds.Contains((string)e["ID"]) && File.Exists((string)e["FolderPath"])).OrderByDescending(e => (long)e["Cues"]).FirstOrDefault();
+                        .Where(e => !theirIds.Contains((string)e["ID"]) && SizeOf((string)e["FolderPath"]) == Number(c.Content["FileSize"])).OrderByDescending(e => (long)e["Cues"]).FirstOrDefault();
                     if (hit == null && taken) why = "another song has its number in this rekordbox";
                     if (hit == null && ours != null) why = "you took it out of rekordbox here, so it stays out";
                     if (hit != null && !File.Exists((string)hit["FolderPath"]))
@@ -1441,6 +1441,9 @@ namespace RaveSpeakers
                 if (Encoding.ASCII.GetString(d, at, 4) == name) return at;
             return -1;
         }
+
+        // By the file, not by the library: he may have put another file in its place since. -1: no file.
+        static long SizeOf(string path) { return File.Exists(path) ? new FileInfo(path).Length : -1; }
 
         // The same analysis for the song under another file name; the same bytes when the name is the same.
         internal static byte[] Rename(byte[] d, string name)
