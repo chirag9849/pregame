@@ -823,21 +823,23 @@ namespace RaveSpeakers
                 if (stray != 0 && quiet.Sounding.Exists(delegate(KeyValuePair<string, uint> p) { return p.Value == stray; })) notDirectUntil = now + 60;
                 return;
             }
-            uint pid = Elsewhere(quiet.Sounding, direct.Id);
-            strays = pid == 0 || turnAt != 0 ? 0 : strays + 1;
+            List<uint> pids = Elsewhere(quiet.Sounding, direct.Id);
+            strays = pids.Count == 0 || turnAt != 0 ? 0 : strays + 1;
             if (strays < 3) return;
+            strays = 0;
+            uint pid = pids.Find(QuietApps.Plays);
+            if (pid == 0) return;
             stray = pid; notDirectUntil = now + 60;
             Log.Write("program " + stray + " plays on another output");
         }
 
-        // A program with sound on another output only, or 0 (which is also Windows' own dings). One that listens to the outputs, as
-        // RaveScreen can, seems to play on all of them.
-        internal static uint Elsewhere(List<KeyValuePair<string, uint>> sounding, string here)
+        // The programs that seem to sound on another output only, without 0 (Windows' own dings).
+        internal static List<uint> Elsewhere(List<KeyValuePair<string, uint>> sounding, string here)
         {
-            return sounding.Find(delegate(KeyValuePair<string, uint> p)
+            return sounding.FindAll(delegate(KeyValuePair<string, uint> p)
             {
-                return p.Key != here && !sounding.Exists(delegate(KeyValuePair<string, uint> q) { return q.Key == here && q.Value == p.Value; });
-            }).Value;
+                return p.Value != 0 && p.Key != here && !sounding.Exists(delegate(KeyValuePair<string, uint> q) { return q.Key == here && q.Value == p.Value; });
+            }).ConvertAll(delegate(KeyValuePair<string, uint> p) { return p.Value; });
         }
 
         // Finds the shortest delay that every speaker can keep, and holds the faster ones back to it.

@@ -1,6 +1,6 @@
 // Ring + Player with made-up clocks: one writer, three speakers, events in time order, seeded. One line per check;
 // the exit code is the number of failures. Then the engine's choice of the way to play, and the queue at the card.
-// test.bat PlayerTest Ring.cs Player.cs Equalizer.cs Limiter.cs Measure.cs Model.cs Engine.cs Source.cs Output.cs Devices.cs Wasapi.cs QuietApps.cs Settings.cs RaveLink.cs Mic.cs Inside.cs Brand.cs
+// test.bat PlayerTest Ring.cs Player.cs Equalizer.cs Limiter.cs Measure.cs Model.cs Engine.cs Source.cs Output.cs Devices.cs Wasapi.cs QuietApps.cs Settings.cs RaveLink.cs Mic.cs Inside.cs Brand.cs SpeakerKey.cs
 using System;
 using System.Reflection;
 using System.Collections.Generic;
@@ -690,9 +690,10 @@ static unsafe class PlayerTest
         List<KeyValuePair<string, uint>> on = new List<KeyValuePair<string, uint>>();
         on.Add(new KeyValuePair<string, uint>("slick", 11));
         on.Add(new KeyValuePair<string, uint>("tv", 12)); on.Add(new KeyValuePair<string, uint>("slick", 12));
-        Check(Engine.Elsewhere(on, "slick") == 0, "11a a program that listens to every output is not one that plays elsewhere");
+        Check(Engine.Elsewhere(on, "slick").Count == 0, "11a a program that listens to every output is not one that plays elsewhere");
         on.Add(new KeyValuePair<string, uint>("tv", 13));
-        Check(Engine.Elsewhere(on, "slick") == 13, "11b one that plays only on another output is");
+        on.Add(new KeyValuePair<string, uint>("tv", 14)); on.Add(new KeyValuePair<string, uint>("tv", 0));
+        Check(string.Join(" ", Engine.Elsewhere(on, "slick")) == "13 14", "11b all that sound only on another output are, without Windows' own dings");
     }
 
     // The Windows output from Play to after Stop, on a PC that is only a list and a name.

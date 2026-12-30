@@ -81,6 +81,35 @@ namespace RaveSpeakers
             }
         }
 
+        // Does this program itself make sound? One that only listens to an output (a wallpaper that moves to the music) has what that
+        // output plays on its meter, ours too. Its own sound is then pure silence. Takes up to 0.3 s. Not known: yes.
+        public static unsafe bool Plays(uint pid)
+        {
+            IAudioClient c = null; IAudioCaptureClient r = null;
+            try
+            {
+                c = Wasapi.ActivateProcessLoopback((int)pid, false);
+                Wasapi.Initialize(c, WaveFormat.Float(48000, 2, 3), Native.FlagLoopback, 5000000, "listen to a program");
+                r = Wasapi.Service<IAudioCaptureClient>(c);
+                Wasapi.Check(c.Start(), "listen to a program");
+                for (double end = Clock.Now() + 0.3; Clock.Now() < end; Thread.Sleep(10))
+                {
+                    IntPtr p; uint n, flags; ulong at, when;
+                    while (r.GetNextPacketSize(out n) >= 0 && n > 0)
+                    {
+                        Wasapi.Check(r.GetBuffer(out p, out n, out flags, out at, out when), "listen to a program");
+                        bool heard = false;
+                        if ((flags & Native.BufSilent) == 0) for (uint i = 0; i < n * 2; i++) heard |= Math.Abs(((float*)p)[i]) > 0.00001f;
+                        r.ReleaseBuffer(n);
+                        if (heard) return true;
+                    }
+                }
+                return false;
+            }
+            catch (AudioException) { return true; }
+            finally { if (c != null) c.Stop(); Wasapi.Release(r); Wasapi.Release(c); }
+        }
+
         // The running streams of other programs on all outputs or microphones, as (which of those, the program). Throws when it cannot
         // see them all.
         public static List<KeyValuePair<string, uint>> Streams(int flow)
